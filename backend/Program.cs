@@ -1,5 +1,5 @@
-using Google.Apis.Auth.OAuth2;
 using System.Text.Json;
+using Google.Apis.Auth.OAuth2;
 using Google.Cloud.Firestore;
 using ValueEngine;
 
@@ -9,7 +9,7 @@ var finMindToken = Environment.GetEnvironmentVariable("FINMIND_TOKEN");
 var geminiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
 bool forceMonthly = args.Contains("--force-monthly");
 
-// 1. 解析 project_id 並初始化 Firestore
+// 1. 解析 project_id 並初始化 Firestore（使用明確 GoogleCredential 消除過時警告）
 string projectId;
 using (var doc = JsonDocument.Parse(firebaseJson))
     projectId = doc.RootElement.GetProperty("project_id").GetString()!;
@@ -68,6 +68,28 @@ var stockInfoMap = infoRows
 var updatedStocks = new List<StockDoc>();
 string start30d = taipeiNow.AddDays(-30).ToString("yyyy-MM-dd");
 string start18m = taipeiNow.AddMonths(-18).ToString("yyyy-MM-dd");
+string start24m = taipeiNow.AddMonths(-24).ToString("yyyy-MM-dd");
+string start42m = taipeiNow.AddMonths(-42).ToString("yyyy-MM-dd");
+
+// 輔助函式：將台股現金流量表（年度累計 YTD）精確還原為近四季 TTM
+static double? CalcCashFlowTtm(List<JsonElement> cfRows, string typeName)
+{
+    var rows = cfRows
+        .Where(x => x.GetProperty("type").GetString() == typeName)
+        .Select(x => (Date: DateTime.Parse(x.GetProperty("date").GetString()!), Val: x.GetProperty("value").GetDouble()))
+        .OrderByDescending(x => x.Date)
+        .ToList();
+
+    if (rows.Count == 0) return null;
+    var latest = rows[0];
+    if (latest.Date.Month == 12) return latest.Val; // Q4 已為全年累計
+
+    var prevQ4 = rows.FirstOrDefault(r => r.Date.Year == latest.Date.Year - 1 && r.Date.Month == 12);
+    var prevSameQ = rows.FirstOrDefault(r => r.Date.Year == latest.Date.Year - 1 && r.Date.Month == latest.Date.Month);
+
+    if (prevQ4.Date == default || prevSameQ.Date == default) return null;
+    return latest.Val + prevQ4.Val - prevSameQ.Val;
+}
 
 foreach (var snap in existingSnap.Documents)
 {
@@ -82,13 +104,20 @@ foreach (var snap in existingSnap.Documents)
     }
     s.ModelType = ValuationEngine.ClassifyModel(s.Ticker, s.Name, s.Industry, s.ModelOverride);
 
-    // 抓最新收盤價（過濾 close > 0 避開無成交 0 元列）
-    var prices = await market.GetFinMindAsync("TaiwanStockPrice", s.Ticker, start30d);
-    var latestPrice = prices.Where(p => p.GetProperty("close").GetDouble() > 0)
-                            .OrderByDescending(p => p.GetProperty("date").GetString())
-                            .FirstOrDefault();
-    if (latestPrice.ValueKind != JsonValueKind.Undefined)
-        s.CurrentPrice = latestPrice.GetProperty("close").GetDouble();
+    // 抓收盤價（ETF_MACRO 抓 18 個月以計算 240MA 年線，其餘抓 30 天）
+    string priceStart = (s.ModelType == "ETF_MACRO" && (runMonthlyValuation || s.FairPrice <= 0)) ? start18m : start30d;
+    var prices = await market.GetFinMindAsync("TaiwanStockPrice", s.Ticker, priceStart);
+    var validPrices = prices
+        .Where(p => p.GetProperty("close").GetDouble() > 0)
+        .OrderByDescending(p => p.GetProperty("date").GetString())
+        .ToList();
+
+    if (validPrices.Count > 0)
+        s.CurrentPrice = validPrices[0].GetProperty("close").GetDouble();
+
+    double ma240 = validPrices.Count >= 120
+        ? validPrices.Take(240).Average(p => p.GetProperty("close").GetDouble())
+        : 0;
 
     // 除權息自動校正（防止假甜美價）
     var exDivs = await market.GetFinMindAsync("TaiwanStockDividendResult", s.Ticker, start30d);
@@ -109,65 +138,90 @@ foreach (var snap in existingSnap.Documents)
     // 每月 1 日、新加入標的（FairPrice == 0）或利率急變時，執行完整財報重算
     if (runMonthlyValuation || s.FairPrice <= 0)
     {
-        // A. 近 3 個月營收 YoY
-        var revs = await market.GetFinMindAsync("TaiwanStockMonthRevenue", s.Ticker, start18m);
-        var revSorted = revs.OrderByDescending(r => r.GetProperty("date").GetString()).ToList();
-        if (revSorted.Count >= 15)
+        double epsTtm = 0, bvps = 0, avgRoe3y = 0, medianPer3y = 0, divTtm = 0;
+        double? ocfTtm = null;
+
+        if (!s.ModelType.StartsWith("ETF"))
         {
-            double recent3 = revSorted.Take(3).Sum(r => r.GetProperty("revenue").GetDouble());
-            double prevYear3 = revSorted.Skip(12).Take(3).Sum(r => r.GetProperty("revenue").GetDouble());
-            if (prevYear3 > 0) s.RevYoy3m = Math.Round((recent3 - prevYear3) / prevYear3 * 100.0, 2);
+            // A. 近 3 個月營收 YoY
+            var revs = await market.GetFinMindAsync("TaiwanStockMonthRevenue", s.Ticker, start18m);
+            var revSorted = revs.OrderByDescending(r => r.GetProperty("date").GetString()).ToList();
+            if (revSorted.Count >= 15)
+            {
+                double recent3 = revSorted.Take(3).Sum(r => r.GetProperty("revenue").GetDouble());
+                double prevYear3 = revSorted.Skip(12).Take(3).Sum(r => r.GetProperty("revenue").GetDouble());
+                if (prevYear3 > 0) s.RevYoy3m = Math.Round((recent3 - prevYear3) / prevYear3 * 100.0, 2);
+            }
+
+            // B. 損益表（抓 42 個月：算近四季 EPS/本業佔比，以及近 3 年平均年化 EPS）
+            var fs = await market.GetFinMindAsync("TaiwanStockFinancialStatements", s.Ticker, start42m);
+            double SumLastN(string typeName, int n) => fs
+                .Where(x => x.GetProperty("type").GetString() == typeName)
+                .OrderByDescending(x => x.GetProperty("date").GetString())
+                .Take(n).Sum(x => x.GetProperty("value").GetDouble());
+
+            var epsList = fs
+                .Where(x => x.GetProperty("type").GetString() == "EPS")
+                .OrderByDescending(x => x.GetProperty("date").GetString())
+                .Take(12).ToList();
+
+            epsTtm = epsList.Take(4).Sum(x => x.GetProperty("value").GetDouble());
+            double eps3yAnnual = epsList.Count >= 4
+                ? epsList.Sum(x => x.GetProperty("value").GetDouble()) / (epsList.Count / 4.0)
+                : 0;
+
+            double opInc = SumLastN("OperatingIncome", 4);
+            double preTax = SumLastN("PreTaxIncome", 4);
+            s.OpIncomeRatio = preTax > 0 ? Math.Round(opInc / preTax * 100.0, 1) : null;
+
+            // C. 現金流量表（精確還原 TTM，排除 YTD 重複加總）
+            var cf = await market.GetFinMindAsync("TaiwanStockCashFlowsStatement", s.Ticker, start24m);
+            ocfTtm = CalcCashFlowTtm(cf, "CashFlowsFromOperatingActivities");
+            var capexTtm = CalcCashFlowTtm(cf, "PropertyAndPlantAndEquipment");
+            s.FcfTtm = (ocfTtm.HasValue && capexTtm.HasValue) ? ocfTtm.Value - Math.Abs(capexTtm.Value) : ocfTtm;
+
+            // D. 近 3 年 PER 中位數與最新 PBR -> BVPS -> 3 年平均 ROE
+            var perRows = await market.GetFinMindAsync("TaiwanStockPER", s.Ticker, start42m);
+            var latestPer = perRows.OrderByDescending(x => x.GetProperty("date").GetString()).FirstOrDefault();
+            double pbr = latestPer.ValueKind != JsonValueKind.Undefined ? latestPer.GetProperty("PBR").GetDouble() : 0;
+            bvps = pbr > 0 ? s.CurrentPrice / pbr : 0;
+            avgRoe3y = (bvps > 0 && eps3yAnnual > 0) ? (eps3yAnnual / bvps) * 100.0 : 0;
+
+            var validPers = perRows
+                .Select(x => x.GetProperty("PER").GetDouble())
+                .Where(v => v > 0 && v < 60)
+                .OrderBy(v => v)
+                .ToList();
+            if (validPers.Count > 0)
+                medianPer3y = validPers[validPers.Count / 2];
         }
-
-        // B. 損益表（近四季 EPS、營業利益、稅前淨利）
-        var fs = await market.GetFinMindAsync("TaiwanStockFinancialStatements", s.Ticker, start18m);
-        double SumLast4(string typeName) => fs
-            .Where(x => x.GetProperty("type").GetString() == typeName)
-            .OrderByDescending(x => x.GetProperty("date").GetString())
-            .Take(4).Sum(x => x.GetProperty("value").GetDouble());
-
-        double epsTtm = SumLast4("EPS");
-        double opInc = SumLast4("OperatingIncome");
-        double preTax = SumLast4("PreTaxIncome");
-        s.OpIncomeRatio = preTax > 0 ? Math.Round(opInc / preTax * 100.0, 1) : null;
-
-        // C. 現金流量表（營業現金流、資本支出 -> FCF）
-        var cf = await market.GetFinMindAsync("TaiwanStockCashFlowsStatement", s.Ticker, start18m);
-        double SumCf4(string typeName) => cf
-            .Where(x => x.GetProperty("type").GetString() == typeName)
-            .OrderByDescending(x => x.GetProperty("date").GetString())
-            .Take(4).Sum(x => x.GetProperty("value").GetDouble());
-
-        double ocf = SumCf4("CashFlowsFromOperatingActivities");
-        double capex = Math.Abs(SumCf4("PropertyAndPlantAndEquipment"));
-        s.FcfTtm = ocf != 0 ? ocf - capex : null;
-
-        // D. PER / PBR / 股利
-        var perRows = await market.GetFinMindAsync("TaiwanStockPER", s.Ticker, start30d);
-        var latestPer = perRows.OrderByDescending(x => x.GetProperty("date").GetString()).FirstOrDefault();
-        double pbr = latestPer.ValueKind != JsonValueKind.Undefined ? latestPer.GetProperty("PBR").GetDouble() : 0;
-        double bvps = pbr > 0 ? s.CurrentPrice / pbr : 0;
-        double roeApprox = bvps > 0 && epsTtm > 0 ? (epsTtm / bvps) * 100.0 : 10.0;
-
-        
-        var divs = await market.GetFinMindAsync("TaiwanStockDividend", s.Ticker, start18m);
-        double divTtm = divs.Where(d => string.Compare(d.GetProperty("date").GetString(), taipeiNow.AddYears(-1).ToString("yyyy-MM-dd")) > 0)
-                    .Sum(d => d.TryGetProperty("CashEarningsDistribution", out var c) ? c.GetDouble() : 0);
+        else
+        {
+            // ETF：抓近一年完整現金股利（盈餘配息 + 公積配息，嚴格大於一年前）
+            var divs = await market.GetFinMindAsync("TaiwanStockDividend", s.Ticker, start18m);
+            string cutoff1y = taipeiNow.AddYears(-1).ToString("yyyy-MM-dd");
+            divTtm = divs
+                .Where(d => string.Compare(d.GetProperty("date").GetString(), cutoff1y) > 0)
+                .Sum(d =>
+                    (d.TryGetProperty("CashEarningsDistribution", out var c1) ? c1.GetDouble() : 0) +
+                    (d.TryGetProperty("CashStatutorySurplus", out var c2) ? c2.GetDouble() : 0));
+        }
 
         var (sweet, fair, exp) = ValuationEngine.CalculatePrices(
             s.ModelType, s.Name, us10y, config.SweetMultiplier, config.ExpensiveMultiplier,
-            epsTtm, bvps, roeApprox, s.RevYoy3m, s.CustomG, divTtm, s.CurrentPrice, pbr);
+            epsTtm, bvps, avgRoe3y, s.RevYoy3m, s.CustomG, divTtm, medianPer3y, ma240);
 
         s.SweetPrice = sweet;
         s.FairPrice = fair;
         s.ExpensivePrice = exp;
 
-        var (light, note) = ValuationEngine.EvaluateHealth(s.Industry, s.ModelType, s.RevYoy3m, s.OpIncomeRatio, ocf != 0 ? ocf : null, s.FcfTtm);
+        var (light, note) = ValuationEngine.EvaluateHealth(
+            s.Industry, s.ModelType, epsTtm, s.FairPrice, s.RevYoy3m, s.OpIncomeRatio, ocfTtm, s.FcfTtm);
         s.HealthLight = light;
         s.HealthNote = note;
     }
 
-    s.PriceZone = ValuationEngine.GetPriceZone(s.CurrentPrice, s.SweetPrice, s.ExpensivePrice);
+    s.PriceZone = ValuationEngine.GetPriceZone(s.CurrentPrice, s.SweetPrice, s.FairPrice, s.ExpensivePrice);
     s.UpdatedAt = Timestamp.GetCurrentTimestamp();
     await stocksCol.Document(s.Ticker).SetAsync(s);
     updatedStocks.Add(s);
