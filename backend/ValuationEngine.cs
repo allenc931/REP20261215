@@ -64,11 +64,14 @@ public static class ValuationEngine
             case "ETF_BOND":
                 if (divTtm > 0)
                 {
-                    double targetYield = rf + 0.005;
+                    bool isTreasury = name.Contains("美債");
+                    double sweetY = isTreasury ? rf + 0.002 : rf + 0.010;
+                    double fairY  = isTreasury ? Math.Max(0.02, rf - 0.001) : rf + 0.006;
+                    double expY   = isTreasury ? Math.Max(0.02, rf - 0.005) : rf + 0.002;
                     return (
-                        Math.Round(divTtm / targetYield, 2),
-                        Math.Round(divTtm / Math.Max(0.02, rf - 0.001), 2),
-                        Math.Round(divTtm / Math.Max(0.02, rf - 0.008), 2)
+                        Math.Round(divTtm / sweetY, 2),
+                        Math.Round(divTtm / fairY, 2),
+                        Math.Round(divTtm / expY, 2)
                     );
                 }
                 break;
