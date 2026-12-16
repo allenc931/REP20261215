@@ -155,7 +155,7 @@ foreach (var snap in existingSnap.Documents)
                     .Sum(d => d.TryGetProperty("CashEarningsDistribution", out var c) ? c.GetDouble() : 0);
 
         var (sweet, fair, exp) = ValuationEngine.CalculatePrices(
-            s.ModelType, us10y, config.SweetMultiplier, config.ExpensiveMultiplier,
+            s.ModelType, s.Name, us10y, config.SweetMultiplier, config.ExpensiveMultiplier,
             epsTtm, bvps, roeApprox, s.RevYoy3m, s.CustomG, divTtm, s.CurrentPrice, pbr);
 
         s.SweetPrice = sweet;
