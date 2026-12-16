@@ -20,7 +20,7 @@ public static class ValuationEngine
             return "ETF_MACRO";
         }
 
-        if (CyclicalIndustries.Contains(industry))
+        if (industry.Contains("金融") || CyclicalIndustries.Contains(industry))
             return "ROE_PBR";
 
         return "PEG_ERP";
