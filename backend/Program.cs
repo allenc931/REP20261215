@@ -149,9 +149,10 @@ foreach (var snap in existingSnap.Documents)
         double bvps = pbr > 0 ? s.CurrentPrice / pbr : 0;
         double roeApprox = bvps > 0 && epsTtm > 0 ? (epsTtm / bvps) * 100.0 : 10.0;
 
+        
         var divs = await market.GetFinMindAsync("TaiwanStockDividend", s.Ticker, start18m);
-        double divTtm = divs.Where(d => string.Compare(d.GetProperty("date").GetString(), taipeiNow.AddYears(-1).ToString("yyyy-MM-dd")) >= 0)
-                            .Sum(d => d.TryGetProperty("CashEarningsDistribution", out var c) ? c.GetDouble() : 0);
+        double divTtm = divs.Where(d => string.Compare(d.GetProperty("date").GetString(), taipeiNow.AddYears(-1).ToString("yyyy-MM-dd")) > 0)
+                    .Sum(d => d.TryGetProperty("CashEarningsDistribution", out var c) ? c.GetDouble() : 0);
 
         var (sweet, fair, exp) = ValuationEngine.CalculatePrices(
             s.ModelType, us10y, config.SweetMultiplier, config.ExpensiveMultiplier,
