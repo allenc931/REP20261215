@@ -27,7 +27,7 @@ public static class ValuationEngine
     }
 
     public static (double Sweet, double Fair, double Expensive) CalculatePrices(
-        string modelType, double rfPercent, double sweetMult, double expMult,
+        string modelType, string name, double rfPercent, double sweetMult, double expMult,
         double epsTtm, double bvps, double avgRoePercent, double? revYoy3m, double? customG,
         double divTtm, double currentPrice, double currentPbr)
     {
@@ -54,9 +54,9 @@ public static class ValuationEngine
                 if (divTtm > 0)
                 {
                     return (
+                        Math.Round(divTtm / (rf + 0.035), 2),
                         Math.Round(divTtm / (rf + 0.025), 2),
-                        Math.Round(divTtm / (rf + 0.015), 2),
-                        Math.Round(divTtm / (rf + 0.005), 2)
+                        Math.Round(divTtm / (rf + 0.015), 2)
                     );
                 }
                 break;
