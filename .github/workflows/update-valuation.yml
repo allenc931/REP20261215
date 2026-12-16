@@ -1,0 +1,41 @@
+name: Update Value Investing Dashboard
+
+on:
+  schedule:
+    # 每週一至週五 18:30 台北時間 (10:30 UTC) 更新盤後價位與檢核利率急變
+    - cron: '30 10 * * 1-5'
+    # 每月 1 日 08:00 台北時間 (00:00 UTC) 強制執行月度估值與總經報告
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+    inputs:
+      force_monthly:
+        description: '強制立即重算全體估值並產出月度總經報告'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  run-valuation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run C# Valuation Engine
+        working-directory: backend
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ "${{ github.event.inputs.force_monthly }}" == "true" ]; then
+            dotnet run -- --force-monthly
+          else
+            dotnet run
+          fi
