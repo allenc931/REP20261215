@@ -1,3 +1,4 @@
+using Google.Apis.Auth.OAuth2;
 using System.Text.Json;
 using Google.Cloud.Firestore;
 using ValueEngine;
@@ -16,7 +17,7 @@ using (var doc = JsonDocument.Parse(firebaseJson))
 var db = await new FirestoreDbBuilder
 {
     ProjectId = projectId,
-    JsonCredentials = firebaseJson
+    GoogleCredential = GoogleCredential.FromJson(firebaseJson)
 }.BuildAsync();
 
 var market = new MarketDataService(finMindToken);
