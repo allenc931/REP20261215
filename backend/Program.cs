@@ -128,30 +128,44 @@ foreach (var snap in existingSnap.Documents)
         s.PlanCReduce = planC.Reduce;
         s.PlanCExit = planC.Exit;
         
-        // 2. 方案 B：現金股利殖利率法（債券 ETF 取近一年真實配息，其餘取近 3 年完整年度平均）
-        var divs = await market.GetFinMindAsync("TaiwanStockDividend", s.Ticker, start36m);
+        
+        // 2. 方案 B：現金股利殖利率法（自動偵測配息頻率，嚴格按期數加總，徹底避免日期跨年多算 1 期）
+        var divs = await market.GetFinMindAsync("TaiwanStockDividend", s.Ticker, start42m);
         double GetDivVal(JsonElement d) =>
             (d.TryGetProperty("CashEarningsDistribution", out var c1) ? c1.GetDouble() : 0) +
             (d.TryGetProperty("CashStatutorySurplus", out var c2) ? c2.GetDouble() : 0);
 
-        double avgDiv3y = 0;
-        if (s.ModelType == "ETF_BOND")
+        var divRecords = divs
+            .GroupBy(d => d.GetProperty("date").GetString()!)
+            .Select(g => (Date: DateTime.Parse(g.Key), Val: g.Sum(GetDivVal)))
+            .Where(x => x.Val > 0)
+            .OrderByDescending(x => x.Date)
+            .ToList();
+
+        int periodsPerYear = 1;
+        if (divRecords.Count >= 2)
         {
-            // 債券 ETF 直接取近一年（嚴格大於一年前）真實配息，避免首配累積與舊高息灌水
-            string cutoff1y = taipeiNow.AddYears(-1).ToString("yyyy-MM-dd");
-            avgDiv3y = divs
-                .Where(d => string.Compare(d.GetProperty("date").GetString(), cutoff1y) > 0)
-                .Sum(GetDivVal);
+            var sample = divRecords.Take(6).ToList();
+            var gaps = new List<double>();
+            for (int i = 0; i < sample.Count - 1; i++)
+                gaps.Add((sample[i].Date - sample[i + 1].Date).TotalDays);
+            gaps.Sort();
+            double medGap = gaps[gaps.Count / 2];
+
+            periodsPerYear = medGap <= 45 ? 12
+                           : medGap <= 120 ? 4
+                           : medGap <= 240 ? 2
+                           : 1;
         }
-        else
+
+        double avgDiv3y = 0;
+        if (divRecords.Count > 0)
         {
-            string cutoff3y = taipeiNow.AddYears(-3).ToString("yyyy-MM-dd");
-            var byYear = divs
-                .Where(d => string.Compare(d.GetProperty("date").GetString(), cutoff3y) > 0)
-                .GroupBy(d => d.GetProperty("date").GetString()![..4])
-                .Select(g => g.Sum(GetDivVal))
-                .ToList();
-            avgDiv3y = byYear.Count > 0 ? byYear.Average() : 0;
+            int targetYears = s.ModelType == "ETF_BOND" ? 1 : 3;
+            var picked = divRecords.Take(periodsPerYear * targetYears).ToList();
+            double actualYears = picked.Count / (double)periodsPerYear;
+            avgDiv3y = actualYears > 0 ? picked.Sum(x => x.Val) / actualYears : 0;
+            Console.WriteLine($"  [PlanB] {s.Ticker} 偵測頻率:{periodsPerYear}次/年, 取近{picked.Count}期 ({picked.Last().Date:yyyy-MM-dd}~{picked.First().Date:yyyy-MM-dd}) => 年化配息:{avgDiv3y:F4}");
         }
 
         var planB = ValuationEngine.CalculatePlanB(s.ModelType, s.Name, us10y, avgDiv3y);
