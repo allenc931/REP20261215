@@ -127,24 +127,32 @@ foreach (var snap in existingSnap.Documents)
         s.PlanCFair = planC.Fair;
         s.PlanCReduce = planC.Reduce;
         s.PlanCExit = planC.Exit;
-
-        // 2. 方案 B：近 3 年平均現金股利（含盈餘配息＋公積配息）
+        
+        // 2. 方案 B：現金股利殖利率法（債券 ETF 取近一年真實配息，其餘取近 3 年完整年度平均）
         var divs = await market.GetFinMindAsync("TaiwanStockDividend", s.Ticker, start36m);
-        string cutoff3y = taipeiNow.AddYears(-3).ToString("yyyy-MM-dd");
-        var recentDivs = divs.Where(d => string.Compare(d.GetProperty("date").GetString(), cutoff3y) > 0).ToList();
-        double totalDiv3y = recentDivs.Sum(d =>
+        double GetDivVal(JsonElement d) =>
             (d.TryGetProperty("CashEarningsDistribution", out var c1) ? c1.GetDouble() : 0) +
-            (d.TryGetProperty("CashStatutorySurplus", out var c2) ? c2.GetDouble() : 0));
+            (d.TryGetProperty("CashStatutorySurplus", out var c2) ? c2.GetDouble() : 0);
 
-        // 計算實際涵蓋年數（避免剛上市未滿 3 年的 ETF 如 00933B 被除以 3 低估）
-        double divYears = 3.0;
-        if (recentDivs.Count > 0)
+        double avgDiv3y = 0;
+        if (s.ModelType == "ETF_BOND")
         {
-            var earliestDivDate = DateTime.Parse(recentDivs.Min(d => d.GetProperty("date").GetString())!);
-            double spanYears = Math.Max(1.0, (taipeiNow - earliestDivDate).TotalDays / 365.25);
-            divYears = Math.Min(3.0, Math.Round(spanYears, 1));
+            // 債券 ETF 直接取近一年（嚴格大於一年前）真實配息，避免首配累積與舊高息灌水
+            string cutoff1y = taipeiNow.AddYears(-1).ToString("yyyy-MM-dd");
+            avgDiv3y = divs
+                .Where(d => string.Compare(d.GetProperty("date").GetString(), cutoff1y) > 0)
+                .Sum(GetDivVal);
         }
-        double avgDiv3y = divYears > 0 ? totalDiv3y / divYears : 0;
+        else
+        {
+            string cutoff3y = taipeiNow.AddYears(-3).ToString("yyyy-MM-dd");
+            var byYear = divs
+                .Where(d => string.Compare(d.GetProperty("date").GetString(), cutoff3y) > 0)
+                .GroupBy(d => d.GetProperty("date").GetString()![..4])
+                .Select(g => g.Sum(GetDivVal))
+                .ToList();
+            avgDiv3y = byYear.Count > 0 ? byYear.Average() : 0;
+        }
 
         var planB = ValuationEngine.CalculatePlanB(s.ModelType, s.Name, us10y, avgDiv3y);
         s.PlanBSweet = planB.Sweet;
