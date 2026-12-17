@@ -1,5 +1,7 @@
 namespace ValueEngine;
 
+public record PriceBand(double Sweet, double Fair, double Reduce, double Exit);
+
 public static class ValuationEngine
 {
     private static readonly HashSet<string> CyclicalIndustries =
@@ -26,104 +28,118 @@ public static class ValuationEngine
         return "PEG_ERP";
     }
 
-    public static (double Sweet, double Fair, double Expensive) CalculatePrices(
-        string modelType, string name, double rfPercent, double sweetMult, double expMult,
-        double epsTtm, double bvps, double avgRoe3yPercent, double? revYoy3m, double? customG,
-        double divTtm, double medianPer3y, double ma240)
+    // 方案 A：3年均 EPS + 強制 PE 上限（金控/循環採 3年均 ROE/PBR；ETF 不適用）
+    public static PriceBand CalculatePlanA(
+        string ticker, string modelType, double rfPercent, double sweetMult, double expMult,
+        double eps3yAvg, double bvps, double avgRoe3yPercent, double medianPer3y)
     {
+        if (modelType.StartsWith("ETF")) return new PriceBand(0, 0, 0, 0);
+
         double rf = rfPercent / 100.0;
         double ke = rf + 0.045;
+        double fair = 0;
 
-        switch (modelType)
+        if (modelType == "ROE_PBR")
         {
-            case "PEG_ERP":
-                if (epsTtm <= 0) return (0, 0, 0); // 虧損不估值
-
-                double gPercent = customG ?? Math.Clamp(revYoy3m ?? 10.0, 5.0, 20.0);
-                double perBase = 1.0 / (rf + 0.035);
-                double perModel = Math.Clamp(Math.Max(perBase, gPercent), 10.0, 22.0);
-
-                // 若無手動覆寫 g，以近 3 年歷史 PER 中位數 × 1.15 作為合理上限，防止低毛利代工廠被高估
-                double perFair = (!customG.HasValue && medianPer3y > 0)
-                    ? Math.Min(perModel, Math.Max(8.0, medianPer3y * 1.15))
-                    : perModel;
-
-                double fairPeg = epsTtm * perFair;
-                return (Math.Round(fairPeg * sweetMult, 2), Math.Round(fairPeg, 2), Math.Round(fairPeg * expMult, 2));
-
-            case "ROE_PBR":
-                if (bvps <= 0 || avgRoe3yPercent <= 0) return (0, 0, 0); // 淨值異常或長期虧損不估值
-
-                double roe = avgRoe3yPercent / 100.0;
-                double pbrFair = Math.Clamp((roe - 0.02) / Math.Max(0.03, ke - 0.02), 0.9, 2.5);
-                double fairPbr = bvps * pbrFair;
-                return (Math.Round(fairPbr * sweetMult, 2), Math.Round(fairPbr, 2), Math.Round(fairPbr * expMult, 2));
-
-            case "ETF_DIVIDEND":
-                if (divTtm <= 0) return (0, 0, 0);
-                return (
-                    Math.Round(divTtm / (rf + 0.035), 2),
-                    Math.Round(divTtm / (rf + 0.025), 2),
-                    Math.Round(divTtm / (rf + 0.015), 2)
-                );
-
-            case "ETF_BOND":
-                if (divTtm <= 0) return (0, 0, 0);
-                bool isTreasury = name.Contains("美債");
-                double sweetY = isTreasury ? rf + 0.002 : rf + 0.010;
-                double fairY  = isTreasury ? Math.Max(0.02, rf - 0.001) : rf + 0.006;
-                double expY   = isTreasury ? Math.Max(0.02, rf - 0.005) : rf + 0.002;
-                return (
-                    Math.Round(divTtm / sweetY, 2),
-                    Math.Round(divTtm / fairY, 2),
-                    Math.Round(divTtm / expY, 2)
-                );
-
-            case "ETF_MACRO":
-                if (ma240 <= 0) return (0, 0, 0);
-                // 市值型 ETF 錨定年線 (240MA) 乖離位階
-                return (
-                    Math.Round(ma240 * 0.90, 2),
-                    Math.Round(ma240, 2),
-                    Math.Round(ma240 * 1.15, 2)
-                );
-
-            default:
-                return (0, 0, 0);
+            if (bvps <= 0 || avgRoe3yPercent <= 0) return new PriceBand(0, 0, 0, 0);
+            double roe = avgRoe3yPercent / 100.0;
+            double pbrFair = Math.Clamp((roe - 0.02) / Math.Max(0.03, ke - 0.02), 0.8, 1.8);
+            fair = bvps * pbrFair;
         }
+        else // PEG_ERP：強制保守 PE 上限
+        {
+            if (eps3yAvg <= 0) return new PriceBand(0, 0, 0, 0);
+            double maxPe = ticker == "2330" ? 18.0 : 12.0;
+            double perBase = medianPer3y > 0 ? Math.Min(medianPer3y, maxPe) : maxPe;
+            double perFair = Math.Clamp(perBase, 8.0, maxPe);
+            fair = eps3yAvg * perFair;
+        }
+
+        return new PriceBand(
+            Math.Round(fair * sweetMult, 2),
+            Math.Round(fair, 2),
+            Math.Round(fair * expMult, 2),
+            Math.Round(fair * 1.35, 2)
+        );
+    }
+
+    // 方案 B：近 3 年平均現金股利殖利率定價法
+    public static PriceBand CalculatePlanB(string modelType, string name, double rfPercent, double avgDiv3y)
+    {
+        if (avgDiv3y <= 0) return new PriceBand(0, 0, 0, 0);
+        double rf = rfPercent / 100.0;
+
+        if (modelType == "ETF_BOND")
+        {
+            bool isTreasury = name.Contains("美債");
+            double sweetY  = isTreasury ? rf + 0.002 : rf + 0.010;
+            double fairY   = isTreasury ? Math.Max(0.02, rf - 0.001) : rf + 0.006;
+            double reduceY = isTreasury ? Math.Max(0.02, rf - 0.005) : rf + 0.002;
+            double exitY   = isTreasury ? Math.Max(0.02, rf - 0.008) : Math.Max(0.02, rf - 0.002);
+            return new PriceBand(
+                Math.Round(avgDiv3y / sweetY, 2),
+                Math.Round(avgDiv3y / fairY, 2),
+                Math.Round(avgDiv3y / reduceY, 2),
+                Math.Round(avgDiv3y / exitY, 2)
+            );
+        }
+
+        if (modelType == "ETF_DIVIDEND")
+        {
+            return new PriceBand(
+                Math.Round(avgDiv3y / 0.095, 2), // 9.5%
+                Math.Round(avgDiv3y / 0.085, 2), // 8.5%
+                Math.Round(avgDiv3y / 0.075, 2), // 7.5%
+                Math.Round(avgDiv3y / 0.065, 2)  // 6.5%
+            );
+        }
+
+        // 一般個股與市值型 ETF：6% / 5% / 4% / 3.5%
+        return new PriceBand(
+            Math.Round(avgDiv3y / 0.060, 2),
+            Math.Round(avgDiv3y / 0.050, 2),
+            Math.Round(avgDiv3y / 0.040, 2),
+            Math.Round(avgDiv3y / 0.035, 2)
+        );
+    }
+
+    // 方案 C：近 3 年真實歷史股價百分位法 (P20 / P50 / P80 / P90)
+    public static PriceBand CalculatePlanC(List<double> sortedCloses3y)
+    {
+        if (sortedCloses3y.Count < 60) return new PriceBand(0, 0, 0, 0);
+
+        double Percentile(double p)
+        {
+            int idx = (int)Math.Clamp(Math.Round((sortedCloses3y.Count - 1) * p), 0, sortedCloses3y.Count - 1);
+            return Math.Round(sortedCloses3y[idx], 2);
+        }
+
+        return new PriceBand(Percentile(0.20), Percentile(0.50), Percentile(0.80), Percentile(0.90));
     }
 
     public static (string Light, string Note) EvaluateHealth(
-        string industry, string modelType, double epsTtm, double fairPrice,
+        string industry, string modelType, double epsTtm,
         double? revYoy3m, double? opRatio, double? ocfTtm, double? fcfTtm)
     {
         if (modelType.StartsWith("ETF"))
-        {
-            if (fairPrice <= 0)
-                return ("YELLOW", "ETF 歷史資料不足，暫無法估值");
-            string anchorNote = modelType == "ETF_MACRO" ? "年線(240MA)位階；" : "";
-            return ("GREEN", $"{anchorNote}未含即時折溢價檢核（下單前請確認折溢價 ≤ 0.5%）");
-        }
+            return ("GREEN", "未含即時折溢價檢核（下單前請確認折溢價 ≤ 0.5%）");
 
         var warnings = new List<string>();
         bool isRed = false;
         bool isYellow = false;
 
-        // 0. 獲利底線檢核
-        if (epsTtm <= 0 || fairPrice <= 0)
+        if (epsTtm <= 0)
         {
             isRed = true;
-            warnings.Add("近四季虧損或無法估值");
+            warnings.Add("近四季虧損");
         }
 
-        // 1. 營收動能濾網（全個股適用）
         if (revYoy3m.HasValue)
         {
             if (revYoy3m < -10) { isRed = true; warnings.Add($"近3月營收年減 {revYoy3m:F1}%"); }
             else if (revYoy3m < 0) { isYellow = true; warnings.Add($"近3月營收微減 {revYoy3m:F1}%"); }
         }
 
-        // 2. 本業佔比與 FCF 檢核（金融保險業自動豁免）
         bool isFinancial = industry.Contains("金融");
         if (!isFinancial)
         {
@@ -147,11 +163,26 @@ public static class ValuationEngine
         return (light, warnings.Count == 0 ? "基本面與現金流健康" : string.Join("；", warnings));
     }
 
-    public static string GetPriceZone(double current, double sweet, double fair, double expensive)
+    public static (string PriceZone, string ActionSignal) EvaluateAction(
+        double current, PriceBand anchor, string healthLight)
     {
-        if (fair <= 0 || current <= 0) return "不估值";
-        if (current <= sweet) return "甜美價";
-        if (current >= expensive) return "昂貴價";
-        return "合理價";
+        if (anchor.Fair <= 0 || current <= 0) return ("待評估", "資料不足");
+
+        string zone = current <= anchor.Sweet ? "甜美價"
+                    : current >= anchor.Reduce ? "昂貴價"
+                    : "合理價";
+
+        if (healthLight == "RED" && current <= anchor.Sweet)
+            return (zone, "價值陷阱(勿接刀)");
+        if (healthLight == "RED" && current >= anchor.Reduce)
+            return (zone, "強烈賣出(基本面惡化)");
+        if (current >= anchor.Exit)
+            return (zone, "強烈賣出(停利)");
+        if (current >= anchor.Reduce)
+            return (zone, "分批減碼(賣1/3)");
+        if (current <= anchor.Sweet)
+            return (zone, "分批買進");
+
+        return (zone, "合理持有");
     }
 }

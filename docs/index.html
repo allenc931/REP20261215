@@ -27,7 +27,7 @@
         <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-bold text-slate-950">V</div>
         <div>
           <h1 class="text-base sm:text-lg font-bold tracking-tight">價值投資決策儀表板</h1>
-          <p class="text-xs text-slate-400 hidden sm:block">動態利率錨定 × 基本面含金量濾網</p>
+          <p class="text-xs text-slate-400 hidden sm:block">A/B/C 三方案並排估價 × 買賣決策訊號</p>
         </div>
       </div>
       <div id="user-bar" class="hidden items-center gap-3">
@@ -82,20 +82,20 @@
           <div id="kpi-us10y" class="text-2xl font-bold text-slate-900 mt-1">--%</div>
           <div id="kpi-fed" class="text-xs text-slate-400 mt-1">Fed 利率: --%</div>
         </div>
-        <div class="bg-white rounded-xl p-4 border border-emerald-200 shadow-sm cursor-pointer hover:bg-emerald-50/40 transition" data-quick-zone="甜美價">
-          <div class="text-xs text-emerald-700 font-medium">甜美價標的</div>
-          <div id="kpi-sweet" class="text-2xl font-bold text-emerald-600 mt-1">0</div>
+        <div class="bg-white rounded-xl p-4 border border-emerald-200 shadow-sm cursor-pointer hover:bg-emerald-50/40 transition" data-quick-action="分批買進">
+          <div class="text-xs text-emerald-700 font-medium">建議分批買進</div>
+          <div id="kpi-buy" class="text-2xl font-bold text-emerald-600 mt-1">0</div>
+          <div class="text-xs text-slate-400 mt-1">低檔且無紅燈</div>
+        </div>
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm cursor-pointer hover:bg-slate-50 transition" data-quick-action="合理持有">
+          <div class="text-xs text-slate-500">合理區間持有</div>
+          <div id="kpi-hold" class="text-2xl font-bold text-slate-700 mt-1">0</div>
           <div class="text-xs text-slate-400 mt-1">點擊快速篩選</div>
         </div>
-        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm cursor-pointer hover:bg-slate-50 transition" data-quick-zone="合理價">
-          <div class="text-xs text-slate-500">合理價標的</div>
-          <div id="kpi-fair" class="text-2xl font-bold text-slate-700 mt-1">0</div>
-          <div class="text-xs text-slate-400 mt-1">點擊快速篩選</div>
-        </div>
-        <div class="bg-white rounded-xl p-4 border border-amber-200 shadow-sm cursor-pointer hover:bg-amber-50/40 transition" data-quick-zone="昂貴價">
-          <div class="text-xs text-amber-700 font-medium">昂貴價警戒</div>
-          <div id="kpi-expensive" class="text-2xl font-bold text-amber-600 mt-1">0</div>
-          <div class="text-xs text-slate-400 mt-1">分批減碼警戒線</div>
+        <div class="bg-white rounded-xl p-4 border border-amber-200 shadow-sm cursor-pointer hover:bg-amber-50/40 transition" data-quick-action="賣出">
+          <div class="text-xs text-amber-700 font-medium">減碼 / 賣出訊號</div>
+          <div id="kpi-sell" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+          <div class="text-xs text-slate-400 mt-1">觸及 P80/P90 警戒</div>
         </div>
         <div class="bg-white rounded-xl p-4 border border-rose-200 shadow-sm col-span-2 lg:col-span-1">
           <div class="text-xs text-rose-700 font-medium">基本面紅燈警示</div>
@@ -106,7 +106,7 @@
 
       <!-- Tabs Navigation -->
       <nav class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
-        <button data-tab="stocks" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-900 text-white">標的估值與燈號</button>
+        <button data-tab="stocks" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-900 text-white">三方案估價與買賣訊號</button>
         <button data-tab="macro" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-200/70">月度總經報告</button>
         <button id="tab-admin-btn" data-tab="admin" class="hidden tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-200/70">管理員設定</button>
       </nav>
@@ -115,16 +115,17 @@
       <section id="panel-stocks" class="space-y-4">
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
           <div class="flex flex-wrap gap-2 items-center">
-            <select id="filter-zone" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
-              <option value="ALL">全部價位區間</option>
-              <option value="甜美價">甜美價</option>
-              <option value="合理價">合理價</option>
-              <option value="昂貴價">昂貴價</option>
+            <select id="filter-action" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
+              <option value="ALL">全部操作建議</option>
+              <option value="分批買進">分批買進</option>
+              <option value="合理持有">合理持有</option>
+              <option value="賣出">減碼 / 強烈賣出</option>
+              <option value="價值陷阱">價值陷阱 (勿接刀)</option>
             </select>
             <select id="filter-model" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
-              <option value="ALL">全部估值模型</option>
-              <option value="PEG_ERP">PEG_ERP (科技成長)</option>
-              <option value="ROE_PBR">ROE_PBR (金控/循環)</option>
+              <option value="ALL">全部標的分類</option>
+              <option value="PEG_ERP">電子 / 科技股</option>
+              <option value="ROE_PBR">金控 / 循環股</option>
               <option value="ETF">ETF (市值/高息/債券)</option>
             </select>
             <select id="filter-light" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
@@ -139,18 +140,25 @@
           </div>
         </div>
 
+        <!-- Legend -->
+        <div class="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1 px-1">
+          <span><strong class="text-emerald-700">甜</strong>＝甜美買點</span>
+          <span><strong class="text-slate-700">合</strong>＝合理中軸</span>
+          <span><strong class="text-amber-700">減</strong>＝分批減碼(賣1/3)</span>
+          <span><strong class="text-rose-700">清</strong>＝清倉停利線</span>
+        </div>
+
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                <tr class="bg-slate-100 text-slate-600 text-xs border-b border-slate-200">
                   <th class="py-3 px-4">標的 / 產業</th>
-                  <th class="py-3 px-3">模型</th>
                   <th class="py-3 px-3 text-right">現價</th>
-                  <th class="py-3 px-3 text-center">價位區間</th>
-                  <th class="py-3 px-3 text-right">甜美價</th>
-                  <th class="py-3 px-3 text-right">合理價</th>
-                  <th class="py-3 px-3 text-right">昂貴價</th>
+                  <th class="py-3 px-3 text-center">操作建議</th>
+                  <th class="py-3 px-3">方案 A：3年均獲利<br><span class="font-normal text-[10px] text-slate-400">保守PE上限 / ROE</span></th>
+                  <th class="py-3 px-3">方案 B：3年均殖利率<br><span class="font-normal text-[10px] text-slate-400">純配息反推</span></th>
+                  <th class="py-3 px-3 bg-indigo-50/60">方案 C：3年歷史百分位<br><span class="font-normal text-[10px] text-indigo-500">P20 / P50 / P80 / P90</span></th>
                   <th class="py-3 px-4">基本面含金量濾網</th>
                   <th id="th-actions" class="hidden py-3 px-3 text-center">管理</th>
                 </tr>
@@ -183,28 +191,22 @@
           <!-- Add Stock Card -->
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
             <h3 class="text-base font-bold text-slate-900 mb-1">新增監控標的</h3>
-            <p class="text-xs text-slate-500 mb-4">僅需輸入台股代號，下次排程將自動辨識產業並套用對應估值模型。新增後可至 GitHub Actions 手動執行 <code class="bg-slate-100 px-1 rounded">Run workflow</code> 立即更新數據。</p>
+            <p class="text-xs text-slate-500 mb-4">僅需輸入台股代號，下次排程將自動辨識產業並計算 A/B/C 三方案估價。</p>
             <form id="form-add-stock" class="space-y-3">
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">股票或 ETF 代號（例如：2454、006208）</label>
                 <input id="input-ticker" type="text" required placeholder="請輸入代號" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 uppercase" />
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">模型覆寫（選填，預設全自動）</label>
-                  <select id="input-override" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
-                    <option value="">自動判斷 (推薦)</option>
-                    <option value="PEG_ERP">PEG_ERP (科技成長)</option>
-                    <option value="ROE_PBR">ROE_PBR (金控/循環)</option>
-                    <option value="ETF_MACRO">ETF_MACRO (市值型)</option>
-                    <option value="ETF_DIVIDEND">ETF_DIVIDEND (高股息)</option>
-                    <option value="ETF_BOND">ETF_BOND (債券型)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">自訂成長率 g%（選填）</label>
-                  <input id="input-custom-g" type="number" step="0.5" min="1" max="50" placeholder="留空則自動抓營收YoY" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
-                </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">模型覆寫（選填，預設全自動）</label>
+                <select id="input-override" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                  <option value="">自動判斷 (推薦)</option>
+                  <option value="PEG_ERP">PEG_ERP (電子/科技)</option>
+                  <option value="ROE_PBR">ROE_PBR (金控/循環)</option>
+                  <option value="ETF_MACRO">ETF_MACRO (市值型)</option>
+                  <option value="ETF_DIVIDEND">ETF_DIVIDEND (高股息)</option>
+                  <option value="ETF_BOND">ETF_BOND (債券型)</option>
+                </select>
               </div>
               <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition">新增至監控清單</button>
             </form>
@@ -212,8 +214,8 @@
 
           <!-- Global Multiplier Settings -->
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-            <h3 class="text-base font-bold text-slate-900 mb-1">全域估值倍率設定</h3>
-            <p class="text-xs text-slate-500 mb-4">修改後將於下次完整估值重算時套用至所有個股模型。</p>
+            <h3 class="text-base font-bold text-slate-900 mb-1">方案 A 全域倍率設定</h3>
+            <p class="text-xs text-slate-500 mb-4">調整方案 A（獲利法）的安全邊際與減碼倍率，將於下次排程生效。</p>
             <form id="form-config" class="space-y-3">
               <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -221,7 +223,7 @@
                   <input id="cfg-sweet" type="number" step="0.05" min="0.5" max="0.95" required class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">昂貴價倍率 (預設 1.20)</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">減碼價倍率 (預設 1.20)</label>
                   <input id="cfg-exp" type="number" step="0.05" min="1.05" max="2.0" required class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
                 </div>
               </div>
@@ -234,7 +236,7 @@
         <!-- Whitelist Management -->
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
           <h3 class="text-base font-bold text-slate-900 mb-1">白名單帳號管理 (allowed_users)</h3>
-          <p class="text-xs text-slate-500 mb-4">僅列於此名單的 Google Email 可登入瀏覽儀表板。一般成員（viewer）僅可檢視，管理員（admin）可增刪標的與名單。</p>
+          <p class="text-xs text-slate-500 mb-4">僅列於此名單的 Google Email 可登入瀏覽儀表板。</p>
           <form id="form-add-user" class="flex flex-col sm:flex-row gap-3 mb-4">
             <input id="input-user-email" type="email" required placeholder="請輸入 Google Email（小寫）" class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-2" />
             <select id="input-user-role" class="text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
@@ -271,16 +273,12 @@
           <label class="block text-xs font-medium text-slate-700 mb-1">模型覆寫（留空恢復自動分類）</label>
           <select id="edit-override" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
             <option value="">自動判斷</option>
-            <option value="PEG_ERP">PEG_ERP (科技成長)</option>
+            <option value="PEG_ERP">PEG_ERP (電子/科技)</option>
             <option value="ROE_PBR">ROE_PBR (金控/循環)</option>
             <option value="ETF_MACRO">ETF_MACRO (市值型)</option>
             <option value="ETF_DIVIDEND">ETF_DIVIDEND (高股息)</option>
             <option value="ETF_BOND">ETF_BOND (債券型)</option>
           </select>
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-700 mb-1">自訂成長率 g%（選填，僅 PEG_ERP 生效）</label>
-          <input id="edit-custom-g" type="number" step="0.5" min="1" max="50" placeholder="留空則自動抓近3月營收YoY" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
         </div>
         <div class="flex justify-end gap-2 pt-3">
           <button type="button" id="btn-edit-cancel" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm">取消</button>
@@ -315,7 +313,6 @@
       setTimeout(() => el.classList.add("hidden"), 3000);
     }
 
-    // Check if firebaseConfig has been filled
     if (!firebaseConfig.apiKey || firebaseConfig.apiKey.includes("請貼上")) {
       hide("view-loading");
       show("config-warning");
@@ -333,16 +330,11 @@
     let allReports = [];
     let globalConfig = { sweet_multiplier: 0.80, expensive_multiplier: 1.20 };
 
-    // Auth Actions
     $("btn-login").addEventListener("click", async () => {
       hide("login-error");
-      try {
-        await signInWithPopup(auth, provider);
-      } catch (err) {
-        const errEl = $("login-error");
-        errEl.textContent = err.code === "auth/unauthorized-domain"
-          ? "登入失敗 (auth/unauthorized-domain)：請至 Firebase Console -> Authentication -> Settings -> Authorized domains 加入您的 GitHub Pages 網域。"
-          : `登入失敗：${err.message}`;
+      try { await signInWithPopup(auth, provider); }
+      catch (err) {
+        $("login-error").textContent = `登入失敗：${err.message}`;
         show("login-error");
       }
     });
@@ -351,7 +343,6 @@
     $("btn-logout").addEventListener("click", handleLogout);
     $("btn-unauth-logout").addEventListener("click", handleLogout);
 
-    // Tab switching
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const target = btn.dataset.tab;
@@ -361,38 +352,46 @@
         });
         btn.classList.add("bg-slate-900", "text-white");
         btn.classList.remove("text-slate-600", "hover:bg-slate-200/70");
-
-        ["stocks", "macro", "admin"].forEach(p => {
-          if (p === target) show(`panel-${p}`); else hide(`panel-${p}`);
-        });
+        ["stocks", "macro", "admin"].forEach(p => p === target ? show(`panel-${p}`) : hide(`panel-${p}`));
       });
     });
 
-    // Quick KPI zone filters
-    document.querySelectorAll("[data-quick-zone]").forEach(card => {
+    document.querySelectorAll("[data-quick-action]").forEach(card => {
       card.addEventListener("click", () => {
-        const z = card.dataset.quickZone;
-        $("filter-zone").value = ($("filter-zone").value === z) ? "ALL" : z;
+        const a = card.dataset.quickAction;
+        $("filter-action").value = ($("filter-action").value === a) ? "ALL" : a;
         renderStocks();
       });
     });
 
-    ["filter-zone", "filter-model", "filter-light", "filter-search"].forEach(id => {
+    ["filter-action", "filter-model", "filter-light", "filter-search"].forEach(id => {
       $(id).addEventListener("input", renderStocks);
     });
 
-    // Formatters
-    const fmtNum = (n, d = 2) => (n === null || n === undefined || isNaN(n)) ? "--" : Number(n).toFixed(d);
+    const fmtNum = (n, d = 2) => (n === null || n === undefined || isNaN(n) || Number(n) <= 0) ? "--" : Number(n).toFixed(d);
     const fmtDate = (ts) => {
       if (!ts || !ts.toDate) return "--";
       const d = ts.toDate();
       return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
     };
 
-    function zoneBadge(zone) {
-      if (zone === "甜美價") return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">甜美價</span>`;
-      if (zone === "昂貴價") return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">昂貴價</span>`;
-      return `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">合理價</span>`;
+    function actionBadge(signal) {
+      if (!signal) return `<span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600">待評估</span>`;
+      if (signal.includes("買進")) return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">${signal}</span>`;
+      if (signal.includes("強烈賣出")) return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">${signal}</span>`;
+      if (signal.includes("減碼")) return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">${signal}</span>`;
+      if (signal.includes("陷阱")) return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-600 text-white whitespace-nowrap">${signal}</span>`;
+      return `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 whitespace-nowrap">${signal}</span>`;
+    }
+
+    function planCell(sweet, fair, reduce, exit) {
+      if (!fair || fair <= 0) return `<span class="text-xs text-slate-300">不適用 / 待算</span>`;
+      return `
+        <div class="text-xs space-y-0.5 font-mono whitespace-nowrap">
+          <div><span class="text-emerald-700 font-semibold">甜 ${fmtNum(sweet)}</span> <span class="text-slate-300">|</span> <span class="text-slate-700">合 ${fmtNum(fair)}</span></div>
+          <div><span class="text-amber-700">減 ${fmtNum(reduce)}</span> <span class="text-slate-300">|</span> <span class="text-rose-700">清 ${fmtNum(exit)}</span></div>
+        </div>
+      `;
     }
 
     function lightBadge(light) {
@@ -402,13 +401,17 @@
     }
 
     function renderStocks() {
-      const zone = $("filter-zone").value;
+      const act = $("filter-action").value;
       const model = $("filter-model").value;
       const light = $("filter-light").value;
       const q = $("filter-search").value.trim().toLowerCase();
 
       const filtered = allStocks.filter(s => {
-        if (zone !== "ALL" && s.price_zone !== zone) return false;
+        const sig = s.action_signal || "";
+        if (act === "賣出" && !(sig.includes("減碼") || sig.includes("賣出"))) return false;
+        else if (act === "價值陷阱" && !sig.includes("陷阱")) return false;
+        else if (act !== "ALL" && act !== "賣出" && act !== "價值陷阱" && sig !== act) return false;
+
         if (model === "ETF" && !(s.model_type || "").startsWith("ETF")) return false;
         if (model !== "ALL" && model !== "ETF" && s.model_type !== model) return false;
         if (light !== "ALL" && s.health_light !== light) return false;
@@ -416,21 +419,17 @@
         return true;
       });
 
-      // Sort: 甜美價 first, then ticker
-      const zoneOrder = { "甜美價": 0, "合理價": 1, "昂貴價": 2 };
-      filtered.sort((a, b) => (zoneOrder[a.price_zone] ?? 9) - (zoneOrder[b.price_zone] ?? 9) || a.ticker.localeCompare(b.ticker));
+      const order = (sig) => sig.includes("買進") ? 0 : sig.includes("強烈賣出") ? 1 : sig.includes("減碼") ? 2 : sig.includes("陷阱") ? 3 : 4;
+      filtered.sort((a, b) => order(a.action_signal || "") - order(b.action_signal || "") || a.ticker.localeCompare(b.ticker));
 
       const tbody = $("stocks-tbody");
       tbody.innerHTML = "";
-      if (filtered.length === 0) {
-        show("stocks-empty");
-        return;
-      }
+      if (filtered.length === 0) { show("stocks-empty"); return; }
       hide("stocks-empty");
 
       filtered.forEach(s => {
-        const revStr = s.rev_yoy_3m != null ? `營收YoY ${s.rev_yoy_3m > 0 ? "+" : ""}${fmtNum(s.rev_yoy_3m, 1)}%` : "";
-        const opStr = s.op_income_ratio != null ? `本業 ${fmtNum(s.op_income_ratio, 0)}%` : "";
+        const revStr = s.rev_yoy_3m != null ? `營收YoY ${s.rev_yoy_3m > 0 ? "+" : ""}${Number(s.rev_yoy_3m).toFixed(1)}%` : "";
+        const opStr = s.op_income_ratio != null ? `本業 ${Number(s.op_income_ratio).toFixed(0)}%` : "";
         const fcfStr = s.fcf_ttm != null ? `FCF ${s.fcf_ttm > 0 ? "正" : "負"}` : "";
         const metrics = [revStr, opStr, fcfStr].filter(Boolean).join(" · ");
 
@@ -439,18 +438,13 @@
         tr.innerHTML = `
           <td class="py-3 px-4">
             <div class="font-bold text-slate-900">${s.ticker} <span class="font-medium text-slate-700">${s.name || "待排程抓取"}</span></div>
-            <div class="text-xs text-slate-400">${s.industry || "--"}</div>
+            <div class="text-xs text-slate-400">${s.industry || "--"} · ${s.model_type || "AUTO"}</div>
           </td>
-          <td class="py-3 px-3">
-            <span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700">${s.model_type || "AUTO"}</span>
-            ${s.model_override ? '<span class="block text-[10px] text-indigo-600 mt-0.5">手動覆寫</span>' : ''}
-            ${s.custom_g != null ? `<span class="block text-[10px] text-indigo-600">g=${s.custom_g}%</span>` : ''}
-          </td>
-          <td class="py-3 px-3 text-right font-bold text-slate-900">${s.current_price > 0 ? fmtNum(s.current_price) : "--"}</td>
-          <td class="py-3 px-3 text-center">${s.fair_price > 0 ? zoneBadge(s.price_zone) : '<span class="text-xs text-slate-400">待計算</span>'}</td>
-          <td class="py-3 px-3 text-right text-emerald-700 font-medium">${s.sweet_price > 0 ? fmtNum(s.sweet_price) : "--"}</td>
-          <td class="py-3 px-3 text-right text-slate-700">${s.fair_price > 0 ? fmtNum(s.fair_price) : "--"}</td>
-          <td class="py-3 px-3 text-right text-amber-700 font-medium">${s.expensive_price > 0 ? fmtNum(s.expensive_price) : "--"}</td>
+          <td class="py-3 px-3 text-right font-bold text-slate-900 font-mono">${fmtNum(s.current_price)}</td>
+          <td class="py-3 px-3 text-center">${actionBadge(s.action_signal)}</td>
+          <td class="py-3 px-3">${planCell(s.plan_a_sweet, s.plan_a_fair, s.plan_a_reduce, s.plan_a_exit)}</td>
+          <td class="py-3 px-3">${planCell(s.plan_b_sweet, s.plan_b_fair, s.plan_b_reduce, s.plan_b_exit)}</td>
+          <td class="py-3 px-3 bg-indigo-50/30">${planCell(s.plan_c_sweet, s.plan_c_fair, s.plan_c_reduce, s.plan_c_exit)}</td>
           <td class="py-3 px-4 max-w-xs">
             <div class="text-xs font-medium text-slate-800">${lightBadge(s.health_light)}${s.health_note || "--"}</div>
             ${metrics ? `<div class="text-[11px] text-slate-400 mt-0.5">${metrics}</div>` : ""}
@@ -465,12 +459,8 @@
       });
 
       if (isAdmin) {
-        tbody.querySelectorAll(".btn-edit").forEach(btn => {
-          btn.addEventListener("click", () => openEditModal(btn.dataset.ticker));
-        });
-        tbody.querySelectorAll(".btn-del").forEach(btn => {
-          btn.addEventListener("click", () => deleteStock(btn.dataset.ticker));
-        });
+        tbody.querySelectorAll(".btn-edit").forEach(btn => btn.addEventListener("click", () => openEditModal(btn.dataset.ticker)));
+        tbody.querySelectorAll(".btn-del").forEach(btn => btn.addEventListener("click", () => deleteStock(btn.dataset.ticker)));
       }
     }
 
@@ -482,14 +472,12 @@
         return;
       }
       $("macro-meta").textContent = `報告月份：${report.month_key} ｜ 10Y 美債：${fmtNum(report.us10y_yield)}% ｜ Fed 利率：${fmtNum(report.fed_rate)}% ｜ 更新時間：${fmtDate(report.updated_at)}`;
-      const rawHtml = marked.parse(report.summary_markdown || "");
-      $("macro-content").innerHTML = DOMPurify.sanitize(rawHtml);
+      $("macro-content").innerHTML = DOMPurify.sanitize(marked.parse(report.summary_markdown || ""));
     }
 
     $("macro-month-select").addEventListener("change", (e) => renderMacroReport(e.target.value));
 
     async function loadDashboardData() {
-      // 1. Load system_config
       const cfgSnap = await getDoc(doc(db, "system_config", "global"));
       if (cfgSnap.exists()) {
         globalConfig = cfgSnap.data();
@@ -500,16 +488,14 @@
         $("cfg-exp").value = globalConfig.expensive_multiplier ?? 1.20;
       }
 
-      // 2. Load stocks
       const stocksSnap = await getDocs(collection(db, "stocks"));
       allStocks = stocksSnap.docs.map(d => ({ ticker: d.id, ...d.data() }));
-      $("kpi-sweet").textContent = allStocks.filter(s => s.price_zone === "甜美價" && s.fair_price > 0).length;
-      $("kpi-fair").textContent = allStocks.filter(s => s.price_zone === "合理價" && s.fair_price > 0).length;
-      $("kpi-expensive").textContent = allStocks.filter(s => s.price_zone === "昂貴價" && s.fair_price > 0).length;
+      $("kpi-buy").textContent = allStocks.filter(s => (s.action_signal || "").includes("買進")).length;
+      $("kpi-hold").textContent = allStocks.filter(s => s.action_signal === "合理持有").length;
+      $("kpi-sell").textContent = allStocks.filter(s => (s.action_signal || "").includes("減碼") || (s.action_signal || "").includes("賣出")).length;
       $("kpi-red").textContent = allStocks.filter(s => s.health_light === "RED").length;
       renderStocks();
 
-      // 3. Load macro_reports
       const reportsSnap = await getDocs(collection(db, "macro_reports"));
       allReports = reportsSnap.docs.map(d => ({ month_key: d.id, ...d.data() }))
         .sort((a, b) => b.month_key.localeCompare(a.month_key));
@@ -523,10 +509,7 @@
       });
       renderMacroReport(allReports[0]?.month_key);
 
-      // 4. If admin, load whitelist
-      if (isAdmin) {
-        await loadUsers();
-      }
+      if (isAdmin) await loadUsers();
     }
 
     async function loadUsers() {
@@ -557,33 +540,18 @@
       });
     }
 
-    // Admin Forms
     $("form-add-stock").addEventListener("submit", async (e) => {
       e.preventDefault();
       const ticker = $("input-ticker").value.trim().toUpperCase();
       if (!ticker) return;
       const override = $("input-override").value || null;
-      const gVal = $("input-custom-g").value ? parseFloat($("input-custom-g").value) : null;
-
       await setDoc(doc(db, "stocks", ticker), {
-        ticker,
-        name: "",
-        industry: "",
-        model_type: "AUTO",
-        model_override: override,
-        custom_g: gVal,
-        current_price: 0,
-        sweet_price: 0,
-        fair_price: 0,
-        expensive_price: 0,
-        price_zone: "合理價",
-        health_light: "GREEN",
-        health_note: "待排程自動抓取與分類",
-        updated_at: serverTimestamp()
+        ticker, name: "", industry: "", model_type: "AUTO", model_override: override,
+        current_price: 0, plan_c_fair: 0, action_signal: "待評估",
+        health_light: "GREEN", health_note: "待排程自動抓取與分類", updated_at: serverTimestamp()
       });
-
       $("form-add-stock").reset();
-      toast(`已新增 ${ticker}，下次排程將自動分類與計算估值`);
+      toast(`已新增 ${ticker}，下次排程將自動計算 A/B/C 三方案`);
       await loadDashboardData();
     });
 
@@ -593,7 +561,6 @@
       $("edit-ticker").value = s.ticker;
       $("modal-edit-title").textContent = `編輯 ${s.ticker} ${s.name || ""}`;
       $("edit-override").value = s.model_override || "";
-      $("edit-custom-g").value = s.custom_g ?? "";
       show("modal-edit");
     }
 
@@ -603,16 +570,13 @@
       e.preventDefault();
       const ticker = $("edit-ticker").value;
       const override = $("edit-override").value || null;
-      const gVal = $("edit-custom-g").value ? parseFloat($("edit-custom-g").value) : null;
-
       await updateDoc(doc(db, "stocks", ticker), {
         model_override: override,
-        custom_g: gVal,
-        fair_price: 0, // 觸發下次排程重算
+        plan_c_fair: 0,
         updated_at: serverTimestamp()
       });
       hide("modal-edit");
-      toast(`已更新 ${ticker} 參數，下次排程將重新計算估值`);
+      toast(`已更新 ${ticker}，下次排程將重算`);
       await loadDashboardData();
     });
 
@@ -625,11 +589,9 @@
 
     $("form-config").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const sweetMult = parseFloat($("cfg-sweet").value);
-      const expMult = parseFloat($("cfg-exp").value);
       await setDoc(doc(db, "system_config", "global"), {
-        sweet_multiplier: sweetMult,
-        expensive_multiplier: expMult,
+        sweet_multiplier: parseFloat($("cfg-sweet").value),
+        expensive_multiplier: parseFloat($("cfg-exp").value),
         updated_at: serverTimestamp()
       }, { merge: true });
       toast("已儲存全域倍率參數");
@@ -639,31 +601,21 @@
     $("form-add-user").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = $("input-user-email").value.trim().toLowerCase();
-      const role = $("input-user-role").value;
       if (!email) return;
-      await setDoc(doc(db, "allowed_users", email), { role });
+      await setDoc(doc(db, "allowed_users", email), { role: $("input-user-role").value });
       $("form-add-user").reset();
-      toast(`已將 ${email} 加入白名單 (${role})`);
+      toast(`已加入白名單：${email}`);
       await loadUsers();
     });
 
-    // Auth State Observer
     onAuthStateChanged(auth, async (user) => {
-      hide("view-loading");
-      hide("view-login");
-      hide("view-unauthorized");
-      hide("view-dashboard");
-      $("user-bar").classList.add("hidden");
-      $("user-bar").classList.remove("flex");
+      hide("view-loading"); hide("view-login"); hide("view-unauthorized"); hide("view-dashboard");
+      $("user-bar").classList.add("hidden"); $("user-bar").classList.remove("flex");
 
-      if (!user) {
-        show("view-login");
-        return;
-      }
+      if (!user) { show("view-login"); return; }
 
       currentUser = user;
       const email = (user.email || "").toLowerCase();
-
       try {
         const allowSnap = await getDoc(doc(db, "allowed_users", email));
         if (!allowSnap.exists()) {
@@ -671,26 +623,14 @@
           show("view-unauthorized");
           return;
         }
-
-        const role = allowSnap.data().role || "viewer";
-        isAdmin = role === "admin";
-
+        isAdmin = (allowSnap.data().role || "viewer") === "admin";
         $("user-badge").textContent = `${email} (${isAdmin ? "管理員" : "成員"})`;
-        $("user-bar").classList.remove("hidden");
-        $("user-bar").classList.add("flex");
-
-        if (isAdmin) {
-          show("tab-admin-btn");
-          show("th-actions");
-        } else {
-          hide("tab-admin-btn");
-          hide("th-actions");
-        }
-
+        $("user-bar").classList.remove("hidden"); $("user-bar").classList.add("flex");
+        if (isAdmin) { show("tab-admin-btn"); show("th-actions"); }
+        else { hide("tab-admin-btn"); hide("th-actions"); }
         show("view-dashboard");
         await loadDashboardData();
       } catch (err) {
-        console.error(err);
         $("unauth-email").textContent = `${email}（權限檢查失敗：${err.code || err.message}）`;
         show("view-unauthorized");
       }
